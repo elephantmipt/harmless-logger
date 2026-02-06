@@ -1,6 +1,8 @@
 const runsEl = document.getElementById("runs");
 const metricListEl = document.getElementById("metricList");
 const xAxisSelect = document.getElementById("xAxisSelect");
+const smoothingRange = document.getElementById("smoothingRange");
+const smoothingValue = document.getElementById("smoothingValue");
 const plotsEl = document.getElementById("plots");
 const emptyEl = document.getElementById("empty");
 const projectEl = document.getElementById("project");
@@ -19,114 +21,39 @@ const RUN_COLORS = [
   "#EC4899",
 ];
 
-const PINE_VARIANTS = [
-  {
-    top: "#3b7f5a",
-    mid: "#336f4f",
-    base: "#275a41",
-    trunk: "#6b4f3a",
-    accent: "#4e966b",
-  },
-  {
-    top: "#2f6f4e",
-    mid: "#2a6346",
-    base: "#24553e",
-    trunk: "#634a36",
-    accent: "#3f8a60",
-  },
-  {
-    top: "#4a8c66",
-    mid: "#3b7655",
-    base: "#2f6246",
-    trunk: "#6a523c",
-    accent: "#5aa176",
-  },
-];
-
-function pineSvg({ top, mid, base, trunk, accent }) {
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="140" height="220" viewBox="0 0 140 220">
-      <path d="M70 12 L38 74 L102 74 Z" fill="${top}"/>
-      <path d="M70 50 L30 122 L110 122 Z" fill="${mid}"/>
-      <path d="M70 94 L20 180 L120 180 Z" fill="${base}"/>
-      <rect x="62" y="180" width="16" height="24" rx="3" fill="${trunk}"/>
-      <circle cx="46" cy="120" r="6" fill="${accent}" opacity="0.35"/>
-      <circle cx="98" cy="132" r="5" fill="${accent}" opacity="0.25"/>
-    </svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
-const PINE_IMAGES = PINE_VARIANTS.map(pineSvg);
-
 const state = {
   runs: [],
   selected: new Set(),
   metricsByRun: new Map(),
   metrics: [],
+  metricVisibility: new Map(),
   xKey: "step",
   runColors: new Map(),
+  smoothing: 1,
+  metricsMtime: new Map(),
 };
 
-function randRange(min, max) {
-  return Math.random() * (max - min) + min;
+function hexToRgba(hex, alpha) {
+  const cleaned = hex.replace("#", "");
+  if (cleaned.length !== 6) return hex;
+  const r = parseInt(cleaned.slice(0, 2), 16);
+  const g = parseInt(cleaned.slice(2, 4), 16);
+  const b = parseInt(cleaned.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function pick(items) {
-  return items[Math.floor(Math.random() * items.length)];
-}
-
-function buildPines(layer, count, options) {
-  if (!layer) return;
-  const width = layer.clientWidth || window.innerWidth || 1200;
-  const fragment = document.createDocumentFragment();
-
-  for (let i = 0; i < count; i += 1) {
-    const height = randRange(options.minHeight, options.maxHeight);
-    const pineWidth = height * randRange(0.48, 0.6);
-    const left = randRange(0, Math.max(0, width - pineWidth));
-    const pine = document.createElement("div");
-    pine.className = "pine";
-    pine.style.height = `${height}px`;
-    pine.style.width = `${pineWidth}px`;
-    pine.style.left = `${left}px`;
-    pine.style.bottom = `${options.bottom}px`;
-    pine.style.backgroundImage = `url("${pick(PINE_IMAGES)}")`;
-    pine.style.setProperty("--duration", `${randRange(options.minDuration, options.maxDuration)}s`);
-    pine.style.setProperty("--delay", `${-randRange(0, options.maxDuration)}s`);
-    pine.style.setProperty("--base-rotate", `${randRange(-0.6, 0.6)}deg`);
-    pine.style.setProperty("--sway", `${randRange(0.3, 0.9)}deg`);
-    pine.style.setProperty("--opacity", randRange(options.minOpacity, options.maxOpacity).toFixed(2));
-    fragment.appendChild(pine);
+function ema(values, window) {
+  if (window <= 1) return values.slice();
+  const alpha = 2 / (window + 1);
+  const result = [];
+  let prev = values[0];
+  result.push(prev);
+  for (let i = 1; i < values.length; i += 1) {
+    const next = alpha * values[i] + (1 - alpha) * prev;
+    result.push(next);
+    prev = next;
   }
-
-  layer.innerHTML = "";
-  layer.appendChild(fragment);
-}
-
-function createForest() {
-  const backLayer = document.querySelector(".forest-back");
-  const frontLayer = document.querySelector(".forest-front");
-  if (!backLayer || !frontLayer) return;
-
-  buildPines(backLayer, 16, {
-    minHeight: 120,
-    maxHeight: 210,
-    minDuration: 22,
-    maxDuration: 34,
-    minOpacity: 0.45,
-    maxOpacity: 0.8,
-    bottom: -10,
-  });
-
-  buildPines(frontLayer, 24, {
-    minHeight: 180,
-    maxHeight: 320,
-    minDuration: 18,
-    maxDuration: 28,
-    minOpacity: 0.65,
-    maxOpacity: 1,
-    bottom: -8,
-  });
+  return result;
 }
 
 function runColorKey(runId) {
@@ -194,6 +121,7 @@ async function loadRuns() {
       if (!liveIds.has(runId)) {
         state.selected.delete(runId);
         state.metricsByRun.delete(runId);
+        state.metricsMtime.delete(runId);
       }
     }
 
@@ -324,6 +252,7 @@ function renderRuns() {
         }
         state.selected.delete(run.id);
         state.metricsByRun.delete(run.id);
+        state.metricsMtime.delete(run.id);
         await loadRuns();
       } catch (err) {
         alert("Failed to delete run.");
@@ -345,13 +274,30 @@ async function fetchMetrics(runId) {
     const res = await fetch(`/api/runs/${runId}/metrics`);
     const data = await res.json();
     state.metricsByRun.set(runId, data);
+    if (Object.prototype.hasOwnProperty.call(data, "metrics_mtime")) {
+      state.metricsMtime.set(runId, data.metrics_mtime);
+    }
   } catch (err) {
     console.error("Failed to load metrics", err);
   }
 }
 
 async function refreshMetricsForSelected() {
-  const tasks = Array.from(state.selected).map((runId) => fetchMetrics(runId));
+  const runById = new Map(state.runs.map((run) => [run.id, run]));
+  const tasks = Array.from(state.selected).map((runId) => {
+    const run = runById.get(runId);
+    const latestMtime = run ? run.metrics_mtime : null;
+    const cachedMtime = state.metricsMtime.get(runId);
+    if (latestMtime !== null && latestMtime !== undefined
+      && cachedMtime !== null && cachedMtime !== undefined
+      && latestMtime === cachedMtime) {
+      return Promise.resolve();
+    }
+    if (latestMtime === null && cachedMtime === null && state.metricsByRun.has(runId)) {
+      return Promise.resolve();
+    }
+    return fetchMetrics(runId);
+  });
   await Promise.all(tasks);
 }
 
@@ -373,6 +319,17 @@ function updateMetricList() {
   const filtered = state.xKey && metricSet.has(state.xKey)
     ? metrics.filter((metric) => metric !== state.xKey)
     : metrics;
+
+  const nextVisibility = new Map();
+  filtered.forEach((metric) => {
+    if (state.metricVisibility.has(metric)) {
+      nextVisibility.set(metric, state.metricVisibility.get(metric));
+    } else {
+      nextVisibility.set(metric, true);
+    }
+  });
+  state.metricVisibility = nextVisibility;
+
   metricListEl.innerHTML = "";
   if (filtered.length === 0) {
     const empty = document.createElement("div");
@@ -381,10 +338,25 @@ function updateMetricList() {
     metricListEl.appendChild(empty);
   } else {
     filtered.forEach((metricName) => {
-      const pill = document.createElement("div");
-      pill.className = "metric-pill";
-      pill.textContent = metricName;
-      metricListEl.appendChild(pill);
+      const row = document.createElement("label");
+      row.className = "metric-row";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = state.metricVisibility.get(metricName);
+      checkbox.addEventListener("change", () => {
+        state.metricVisibility.set(metricName, checkbox.checked);
+        row.classList.toggle("is-off", !checkbox.checked);
+        renderPlots();
+      });
+
+      const name = document.createElement("span");
+      name.textContent = metricName;
+
+      row.appendChild(checkbox);
+      row.appendChild(name);
+      row.classList.toggle("is-off", !checkbox.checked);
+      metricListEl.appendChild(row);
     });
   }
 
@@ -427,55 +399,81 @@ function updateXAxisSelect() {
 }
 
 function renderPlots() {
-  if (state.selected.size === 0 || state.metrics.length === 0) {
+  const metricsToPlot = state.metrics.filter((metric) => state.metricVisibility.get(metric));
+  if (state.selected.size === 0 || metricsToPlot.length === 0) {
     emptyEl.style.display = "flex";
     plotsEl.innerHTML = "";
     return;
   }
 
   const plotQueue = [];
+  const seriesCache = new Map();
+
+  const getSeries = (metricName, runId) => {
+    const cacheKey = `${metricName}::${runId}`;
+    if (seriesCache.has(cacheKey)) {
+      return seriesCache.get(cacheKey);
+    }
+    const run = state.runs.find((item) => item.id === runId) || { id: runId, name: runId };
+    const data = state.metricsByRun.get(runId);
+    const entries = (data && data.entries) || [];
+    const xValues = [];
+    const yValues = [];
+    for (const entry of entries) {
+      if (!entry.metrics || !(metricName in entry.metrics)) continue;
+      let xValue = null;
+      if (state.xKey === "step") {
+        xValue = entry.step ?? null;
+      } else if (state.xKey === "time") {
+        xValue = entry.t ?? null;
+      } else {
+        xValue = entry.metrics[state.xKey];
+      }
+      if (xValue === null || xValue === undefined) continue;
+      xValues.push(xValue);
+      yValues.push(entry.metrics[metricName]);
+    }
+    const series = { run, xValues, yValues };
+    seriesCache.set(cacheKey, series);
+    return series;
+  };
+
+  const useWebgl = true;
 
   const buildTraces = (metricName) => {
     const traces = [];
     for (const runId of state.selected) {
-      const run = state.runs.find((item) => item.id === runId) || { id: runId, name: runId };
-      const data = state.metricsByRun.get(runId);
-      const entries = (data && data.entries) || [];
-      if (!entries.length) continue;
-
-      const xValues = [];
-      const yValues = [];
-      for (const entry of entries) {
-        if (!entry.metrics || !(metricName in entry.metrics)) continue;
-        let xValue = null;
-        if (state.xKey === "step") {
-          xValue = entry.step ?? null;
-        } else if (state.xKey === "time") {
-          xValue = entry.t ?? null;
-        } else {
-          xValue = entry.metrics[state.xKey];
-        }
-        if (xValue === null || xValue === undefined) continue;
-        xValues.push(xValue);
-        yValues.push(entry.metrics[metricName]);
-      }
-
+      const { run, xValues, yValues } = getSeries(metricName, runId);
       if (!xValues.length) continue;
       const color = colorForRun(run.id || run.name || runId);
+      const smoothWindow = Math.max(1, Number(state.smoothing) || 1);
+      const showSmoothing = smoothWindow > 1;
+      const baseColor = showSmoothing ? hexToRgba(color, 0.25) : color;
       traces.push({
         x: xValues,
         y: yValues,
-        mode: "lines+markers",
-        type: "scatter",
+        mode: "lines",
+        type: useWebgl ? "scattergl" : "scatter",
         name: run.name || run.id,
-        line: { color },
-        marker: { color },
+        line: { color: baseColor, width: 2 },
       });
+
+      if (showSmoothing) {
+        const smoothed = ema(yValues, smoothWindow);
+        traces.push({
+          x: xValues,
+          y: smoothed,
+          mode: "lines",
+          type: useWebgl ? "scattergl" : "scatter",
+          name: `${run.name || run.id} (EMA ${smoothWindow})`,
+          line: { color, width: 3 },
+        });
+      }
     }
     return traces;
   };
 
-  state.metrics.forEach((metricName) => {
+  metricsToPlot.forEach((metricName) => {
     const traces = buildTraces(metricName);
     if (!traces.length) return;
     plotQueue.push({ metricName, traces });
@@ -506,14 +504,20 @@ function renderPlots() {
   targets.forEach(({ metricName, traces, inner }) => {
     const width = inner.clientWidth || 320;
     const height = inner.clientHeight || 260;
+    const titleText = metricName;
     Plotly.react(
       inner,
       traces,
       {
-        title: metricName,
+        title: {
+          text: titleText,
+          x: 0.5,
+          xanchor: "center",
+          font: { size: 14, color: "#173224" },
+        },
         xaxis: { title: state.xKey, automargin: true },
         yaxis: { title: metricName, automargin: true },
-        margin: { t: 40, r: 20, l: 40, b: 40 },
+        margin: { t: 48, r: 20, l: 40, b: 40 },
         paper_bgcolor: "rgba(0,0,0,0)",
         plot_bgcolor: "rgba(0,0,0,0)",
         width,
@@ -534,13 +538,14 @@ xAxisSelect.addEventListener("change", () => {
   updateMetricList();
   renderPlots();
 });
+smoothingRange.addEventListener("input", () => {
+  state.smoothing = Number(smoothingRange.value) || 1;
+  smoothingValue.textContent = String(state.smoothing);
+  renderPlots();
+});
 document.addEventListener("click", closeAllPalettes);
 
-createForest();
-let forestResizeTimer;
-window.addEventListener("resize", () => {
-  clearTimeout(forestResizeTimer);
-  forestResizeTimer = setTimeout(createForest, 200);
-});
-
 loadRuns();
+
+state.smoothing = Number(smoothingRange.value) || 1;
+smoothingValue.textContent = String(state.smoothing);

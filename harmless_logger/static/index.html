@@ -8,10 +8,6 @@
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
-    <div class="forest" aria-hidden="true">
-      <div class="forest-layer forest-back"></div>
-      <div class="forest-layer forest-front"></div>
-    </div>
     <div class="app">
       <header class="topbar">
         <div>
@@ -36,6 +32,14 @@
             <select id="xAxisSelect"></select>
             <div class="hint">Choose the x-axis source for all plots.</div>
           </section>
+          <section class="panel">
+            <h2>Smoothing</h2>
+            <div class="smoothing-row">
+              <input id="smoothingRange" type="range" min="1" max="25" step="1" value="1" />
+              <span id="smoothingValue" class="smoothing-value">1</span>
+            </div>
+            <div class="hint">Exponential moving average window size. 1 disables smoothing.</div>
+          </section>
         </aside>
         <main class="main">
           <div id="plots" class="plots"></div>
@@ -44,7 +48,7 @@
       </div>
     </div>
 
-    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-3.3.1.min.js" charset="utf-8"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>

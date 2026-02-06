@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .storage import list_runs, read_metrics, read_run_meta, runs_dir
+from .storage import list_runs, read_metrics_cached, read_run_meta, runs_dir
 
 import shutil
 
@@ -47,9 +47,10 @@ def create_app(project_dir: str | Path) -> FastAPI:
         run_path = runs_dir(project_dir) / run_id
         if not run_path.exists():
             raise HTTPException(status_code=404, detail="run not found")
+        data = read_metrics_cached(run_path)
         return {
             "run_id": run_id,
-            **read_metrics(run_path),
+            **data,
         }
 
     @app.delete("/api/runs/{run_id}")

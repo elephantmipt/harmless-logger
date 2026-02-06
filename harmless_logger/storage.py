@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+import time
 
 
 def runs_dir(project_dir: str | Path) -> Path:
@@ -35,6 +36,11 @@ def list_runs(project_dir: str | Path) -> List[Dict[str, Any]]:
         }
         meta["id"] = meta.get("id", run_path.name)
         meta["name"] = meta.get("name", run_path.name)
+        metrics_path = run_path / "metrics.jsonl"
+        if metrics_path.exists():
+            meta["metrics_mtime"] = metrics_path.stat().st_mtime
+        else:
+            meta["metrics_mtime"] = None
         runs.append(meta)
 
     runs.sort(key=lambda r: r.get("created_at", ""), reverse=True)
@@ -84,3 +90,23 @@ def read_metrics(run_dir: Path) -> Dict[str, Any]:
         "entries": entries,
         "metric_names": sorted(metric_names),
     }
+
+
+_METRICS_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def read_metrics_cached(run_dir: Path) -> Dict[str, Any]:
+    metrics_path = run_dir / "metrics.jsonl"
+    if not metrics_path.exists():
+        return {"metrics": {}, "entries": [], "metric_names": [], "metrics_mtime": None}
+
+    mtime = metrics_path.stat().st_mtime
+    cache_key = str(metrics_path)
+    cached = _METRICS_CACHE.get(cache_key)
+    if cached and cached.get("metrics_mtime") == mtime:
+        return cached["data"]
+
+    data = read_metrics(run_dir)
+    data["metrics_mtime"] = mtime
+    _METRICS_CACHE[cache_key] = {"metrics_mtime": mtime, "data": data, "cached_at": time.time()}
+    return data
