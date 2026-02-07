@@ -7,6 +7,7 @@ const plotsEl = document.getElementById("plots");
 const emptyEl = document.getElementById("empty");
 const projectEl = document.getElementById("project");
 const refreshBtn = document.getElementById("refreshBtn");
+const loadAllRunsBtn = document.getElementById("loadAllRunsBtn");
 
 const RUN_COLORS = [
   "#2F6FED",
@@ -177,6 +178,9 @@ function renderRuns() {
       if (target.closest(".run-delete")) {
         return;
       }
+      if (target.closest(".run-load")) {
+        return;
+      }
       if (target instanceof HTMLInputElement && target.type === "checkbox") {
         return;
       }
@@ -227,10 +231,31 @@ function renderRuns() {
     const suffix = run.id ? run.id.slice(-6) : "";
     const label = run.name || run.id;
     name.textContent = suffix ? `${label} · ${suffix}` : label;
+    name.title = label;
 
     const meta = document.createElement("div");
     meta.className = "run-meta";
     meta.textContent = formatTimestamp(run.created_at);
+
+    const actions = document.createElement("div");
+    actions.className = "run-actions";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "run-load";
+    loadBtn.textContent = "Load";
+    loadBtn.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (!state.selected.has(run.id)) {
+        state.selected.add(run.id);
+        checkbox.checked = true;
+        row.classList.add("selected");
+      }
+      await fetchMetrics(run.id);
+      updateXAxisSelect();
+      updateMetricList();
+      renderPlots();
+    });
 
     const deleteBtn = document.createElement("button");
     deleteBtn.type = "button";
@@ -259,11 +284,18 @@ function renderRuns() {
       }
     });
 
+    actions.appendChild(loadBtn);
+    actions.appendChild(deleteBtn);
+
+    const content = document.createElement("div");
+    content.className = "run-content";
+    content.appendChild(name);
+    content.appendChild(meta);
+    content.appendChild(actions);
+
     row.appendChild(checkbox);
     row.appendChild(colorButton);
-    row.appendChild(name);
-    row.appendChild(meta);
-    row.appendChild(deleteBtn);
+    row.appendChild(content);
     row.appendChild(palette);
     runsEl.appendChild(row);
   });
@@ -544,7 +576,17 @@ smoothingRange.addEventListener("input", () => {
   renderPlots();
 });
 document.addEventListener("click", closeAllPalettes);
-
+loadAllRunsBtn.addEventListener("click", async () => {
+  if (state.runs.length === 0) {
+    return;
+  }
+  state.selected = new Set(state.runs.map((run) => run.id));
+  renderRuns();
+  await refreshMetricsForSelected();
+  updateXAxisSelect();
+  updateMetricList();
+  renderPlots();
+});
 loadRuns();
 
 state.smoothing = Number(smoothingRange.value) || 1;

@@ -9,7 +9,7 @@
   --border: #cdd9cc;
   --accent: #1f6f4a;
   --shadow: rgba(16, 28, 20, 0.12);
-  --run-row-height: 32px;
+  --run-row-height: 76px;
 }
 
 * {
@@ -45,6 +45,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .title {
@@ -98,12 +104,42 @@ body {
   box-shadow: 0 12px 26px var(--shadow);
 }
 
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .panel h2 {
   margin: 0 0 12px;
   font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--muted);
+}
+
+.panel-header h2 {
+  margin-bottom: 0;
+}
+
+.mini-btn {
+  border: 1px solid var(--border);
+  background: #f6fbf5;
+  color: var(--ink);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: 0 4px 10px var(--shadow);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.mini-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px var(--shadow);
 }
 
 .runs {
@@ -116,14 +152,16 @@ body {
 }
 
 .run-row {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 20px 20px 1fr;
+  align-items: start;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 8px;
   border-radius: 8px;
   border: 1px solid transparent;
-  flex-wrap: wrap;
-  min-height: var(--run-row-height);
+  height: var(--run-row-height);
+  position: relative;
+  overflow: visible;
 }
 
 .run-row:hover {
@@ -133,7 +171,11 @@ body {
 
 .run-name {
   font-size: 13px;
-  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
 }
 
 .run-color {
@@ -165,6 +207,7 @@ body {
   box-shadow: 0 12px 28px rgba(16, 28, 20, 0.16);
   backdrop-filter: blur(8px);
   flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .color-palette.open {
@@ -194,6 +237,20 @@ body {
 .run-meta {
   font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+}
+
+.run-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.run-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .run-delete {
@@ -205,11 +262,29 @@ body {
   padding: 4px 8px;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+  white-space: nowrap;
 }
 
 .run-delete:hover {
   background: rgba(255, 255, 255, 1);
   color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.run-load {
+  border: 1px solid rgba(31, 111, 74, 0.28);
+  background: rgba(31, 111, 74, 0.1);
+  color: var(--ink);
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+  white-space: nowrap;
+}
+
+.run-load:hover {
+  background: rgba(31, 111, 74, 0.18);
   transform: translateY(-1px);
 }
 

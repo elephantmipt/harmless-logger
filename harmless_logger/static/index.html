@@ -14,12 +14,17 @@
           <div class="title">Harmless Logger</div>
           <div id="project" class="subtitle"></div>
         </div>
-        <button id="refreshBtn" class="ghost-btn" type="button">Refresh</button>
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="ghost-btn" type="button">Refresh</button>
+        </div>
       </header>
       <div class="layout">
         <aside class="sidebar">
           <section class="panel">
-            <h2>Runs</h2>
+            <div class="panel-header">
+              <h2>Runs</h2>
+              <button id="loadAllRunsBtn" class="mini-btn" type="button">Load All</button>
+            </div>
             <div id="runs" class="runs"></div>
           </section>
           <section class="panel">
